@@ -1,0 +1,24 @@
+
+name: FYsound
+options:
+  bundleIdPrefix: com.fadilst800boop
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  FYsound:
+    type: application
+    platform: iOS
+    sources:
+      - path: FYsoundApp.swift
+      - path: ContentView.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fadilst800boop.FYsound
+        PRODUCT_NAME: FYsound
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_CFBundleDisplayName: FYsound
+        INFOPLIST_KEY_UIBackgroundModes:
+          - audio
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
