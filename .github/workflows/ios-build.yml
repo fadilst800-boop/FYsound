@@ -1,5 +1,4 @@
-
-name: FYsound iOS Build Check
+name: FYsound iOS Build and UI Test
 
 on:
   workflow_dispatch:
@@ -11,7 +10,7 @@ on:
       - ".github/workflows/ios-build.yml"
 
 jobs:
-  build:
+  build-and-ui-test:
     runs-on: macos-15
     steps:
       - name: Checkout source
@@ -23,13 +22,10 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build for iOS Simulator
+      - name: Run FYsound UI test on iPhone Simulator
         run: |
-          xcodebuild \
+          xcodebuild test \
             -project FYsound.xcodeproj \
             -scheme FYsound \
-            -sdk iphonesimulator \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO \
-            build
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            CODE_SIGNING_ALLOWED=NO
