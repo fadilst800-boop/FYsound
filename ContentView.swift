@@ -90,6 +90,18 @@ struct ContentView: View {
                 }
 
                 List {
+                    Section("Cari Musik Online Gratis") {
+    OnlineMusicSearchView { title, streamURL in
+        let onlineTrack = Track(
+            title: title,
+            fileName: "online-\(UUID().uuidString)",
+            streamURL: streamURL
+        )
+        tracks.insert(onlineTrack, at: 0)
+        play(onlineTrack)
+    }
+
+                    }
                     Section("Playlist Saya") {
                         Button {
                             showCreatePlaylist = true
