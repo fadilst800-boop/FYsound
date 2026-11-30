@@ -58,6 +58,7 @@ struct ContentView: View {
     private let tracksKey = "FYsound.savedTracks"
     private let favoritesKey = "FYsound.favoriteTracks"
     private let playlistsKey = "FYsound.playlists"
+    private let tracksDataKey = "FYsound.savedTracks.v2"
 
     private var duration: Double {
         guard let value = player?.currentItem?.duration.seconds,
@@ -466,23 +467,33 @@ struct ContentView: View {
             for: .documentDirectory,
             in: .userDomainMask
         )[0]
-
-        tracks = (
-            defaults.stringArray(forKey: tracksKey) ?? []
-        ).compactMap { name in
-            let url = folder.appendingPathComponent(name)
-
-            guard FileManager.default.fileExists(
-                atPath: url.path
-            ) else {
-                return nil
-            }
-
-            return Track(
-                title: url.deletingPathExtension().lastPathComponent,
-                fileName: name
-            )
+     
+if let data = defaults.data(forKey: tracksDataKey),
+   let savedTracks = try? JSONDecoder().decode([Track].self, from: data) {
+    tracks = savedTracks.filter { track in
+        if track.streamURL != nil {
+            return true
         }
+        return FileManager.default.fileExists(atPath: track.url.path)
+    }
+} else {
+    // Memuat lagu lokal dari format penyimpanan lama
+    tracks = (
+        defaults.stringArray(forKey: tracksKey) ?? []
+    ).compactMap { name in
+        let url = folder.appendingPathComponent(name)
+
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+
+        return Track(
+            title: url.deletingPathExtension().lastPathComponent,
+            fileName: name
+        )
+    }
+}
+
 
         favorites = Set(
             defaults.stringArray(forKey: favoritesKey) ?? []
