@@ -1,6 +1,7 @@
 
 import SwiftUI
 import AVFoundation
+import MediaPlayer
 import UniformTypeIdentifiers
 
 struct Track: Identifiable, Codable, Equatable {
@@ -22,6 +23,7 @@ struct ContentView: View {
     @State private var currentTrack: Track?
     @State private var isPlaying = false
     @State private var showImporter = false
+    @State private var remoteCommandsConfigured = false
 
     private let tracksKey = "FYsound.savedTracks"
     private let favoritesKey = "FYsound.favoriteTracks"
@@ -63,12 +65,7 @@ struct ContentView: View {
                             }
 
                             Button {
-                                if isPlaying {
-                                    player?.pause()
-                                } else {
-                                    player?.play()
-                                }
-                                isPlaying.toggle()
+                                togglePlayback()
                             } label: {
                                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                                     .font(.system(size: 32))
@@ -84,7 +81,7 @@ struct ContentView: View {
                 List {
                     Section("Semua Lagu") {
                         if tracks.isEmpty {
-                            Text("Belum ada lagu. Tekan Impor Musik untuk menambahkan lagu dari File.")
+                            Text("Belum ada lagu. Impor musik dari File.")
                                 .foregroundStyle(.secondary)
                         }
 
@@ -123,12 +120,12 @@ struct ContentView: View {
             }
             .onAppear {
                 loadSavedTracks()
+                configureRemoteCommands()
             }
         }
         .preferredColorScheme(.dark)
     }
 
-    @ViewBuilder
     private func trackRow(_ track: Track) -> some View {
         HStack {
             Button {
@@ -153,21 +150,22 @@ struct ContentView: View {
     }
 
     private func loadSavedTracks() {
-        let savedNames = UserDefaults.standard.stringArray(forKey: tracksKey) ?? []
-        let documentsURL = FileManager.default.urls(
+        let names = UserDefaults.standard.stringArray(forKey: tracksKey) ?? []
+        let folder = FileManager.default.urls(
             for: .documentDirectory,
             in: .userDomainMask
         )[0]
 
-        tracks = savedNames.compactMap { fileName in
-            let fileURL = documentsURL.appendingPathComponent(fileName)
-            guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        tracks = names.compactMap { name in
+            let url = folder.appendingPathComponent(name)
+
+            guard FileManager.default.fileExists(atPath: url.path) else {
                 return nil
             }
 
             return Track(
-                title: fileURL.deletingPathExtension().lastPathComponent,
-                fileName: fileName
+                title: url.deletingPathExtension().lastPathComponent,
+                fileName: name
             )
         }
 
@@ -200,14 +198,69 @@ struct ContentView: View {
         saveFavorites()
     }
 
+    private func configureRemoteCommands() {
+        guard !remoteCommandsConfigured else { return }
+        remoteCommandsConfigured = true
+
+        let commands = MPRemoteCommandCenter.shared()
+
+        commands.playCommand.addTarget { _ in
+            self.player?.play()
+            self.isPlaying = true
+            self.updateNowPlaying()
+            return .success
+        }
+
+        commands.pauseCommand.addTarget { _ in
+            self.player?.pause()
+            self.isPlaying = false
+            self.updateNowPlaying()
+            return .success
+        }
+
+        commands.togglePlayPauseCommand.addTarget { _ in
+            self.togglePlayback()
+            return .success
+        }
+    }
+
+    private func togglePlayback() {
+        if isPlaying {
+            player?.pause()
+            isPlaying = false
+        } else {
+            player?.play()
+            isPlaying = true
+        }
+
+        updateNowPlaying()
+    }
+
+    private func updateNowPlaying() {
+        guard let track = currentTrack else { return }
+
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyArtist: "FYsound",
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+        ]
+
+        if let currentTime = player?.currentTime().seconds,
+           currentTime.isFinite {
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
+        }
+
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
     private func importTracks(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result else { return }
 
         for url in urls {
-            let accessGranted = url.startAccessingSecurityScopedResource()
+            let access = url.startAccessingSecurityScopedResource()
 
             defer {
-                if accessGranted {
+                if access {
                     url.stopAccessingSecurityScopedResource()
                 }
             }
@@ -255,6 +308,7 @@ struct ContentView: View {
             currentTrack = track
             player?.play()
             isPlaying = true
+            updateNowPlaying()
         } catch {
             print("Playback error: \(error)")
         }
