@@ -29,3 +29,31 @@ jobs:
             -scheme FYsound \
             -destination 'platform=iOS Simulator,name=iPhone 16' \
             CODE_SIGNING_ALLOWED=NO
+  archive:
+    needs: build-and-ui-test
+    runs-on: macos-15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Archive FYsound
+        run: |
+          xcodebuild archive \
+            -project FYsound.xcodeproj \
+            -scheme FYsound \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/FYsound.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload FYsound Archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: FYsound-Unsigned-Archive
+          path: build/FYsound.xcarchive
