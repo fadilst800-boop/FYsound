@@ -23,3 +23,24 @@ targets:
           - audio
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
+  FYsoundUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: FYsoundUITests
+    dependencies:
+      - target: FYsound
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fadilst800boop.FYsoundUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: FYsound
+
+schemes:
+  FYsound:
+    build:
+      targets:
+        FYsound: all
+    test:
+      targets:
+        - FYsoundUITests
