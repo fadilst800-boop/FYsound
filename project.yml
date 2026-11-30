@@ -11,6 +11,7 @@ targets:
     sources:
       - path: FYsoundApp.swift
       - path: ContentView.swift
+      - path: OnlineMusicSearchView.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.fadilst800boop.FYsound
