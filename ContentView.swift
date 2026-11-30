@@ -7,11 +7,18 @@ import UniformTypeIdentifiers
 struct Track: Identifiable, Codable, Equatable {
     let title: String
     let fileName: String
+    let streamURL: URL?
+
+    init(title: String, fileName: String, streamURL: URL? = nil) {
+        self.title = title
+        self.fileName = fileName
+        self.streamURL = streamURL
+    }
 
     var id: String { fileName }
 
     var url: URL {
-        FileManager.default.urls(
+        streamURL ?? FileManager.default.urls(
             for: .documentDirectory,
             in: .userDomainMask
         )[0].appendingPathComponent(fileName)
