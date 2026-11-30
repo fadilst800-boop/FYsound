@@ -29,26 +29,32 @@ struct ContentView: View {
     @State private var player: AVPlayer?
     @State private var currentTrack: Track?
     @State private var isPlaying = false
+    @State private var shuffle = false
+    @State private var repeatAll = false
     @State private var showImporter = false
     @State private var showCreatePlaylist = false
     @State private var newPlaylistName = ""
     @State private var selectedTrack: Track?
     @State private var showPlaylistChooser = false
     @State private var expandedPlaylistID: UUID?
+    @State private var isSeeking = false
+    @State private var seekValue: Double = 0
 
     private let tracksKey = "FYsound.savedTracks"
     private let favoritesKey = "FYsound.favoriteTracks"
     private let playlistsKey = "FYsound.playlists"
 
+    private var duration: Double {
+        let value = player?.currentItem?.duration.seconds ?? 0
+        return value.isFinite && value > 0 ? value : 1
+    }
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
-                Image(systemName: "waveform.circle.fill")
-                    .font(.system(size: 60))
-                    .foregroundStyle(.purple)
-
+            VStack(spacing: 12) {
                 Text("FYsound")
                     .font(.largeTitle.bold())
+                    .foregroundStyle(.white)
 
                 Button {
                     showImporter = true
@@ -62,40 +68,15 @@ struct ContentView: View {
                 }
 
                 if let track = currentTrack {
-                    VStack(spacing: 12) {
-                        Text(track.title)
-                            .font(.headline)
-                            .lineLimit(1)
-
-                        HStack(spacing: 35) {
-                            Button {
-                                toggleFavorite(track)
-                            } label: {
-                                Image(systemName: favorites.contains(track.fileName) ? "heart.fill" : "heart")
-                                    .foregroundStyle(.pink)
-                            }
-
-                            Button {
-                                togglePlayback()
-                            } label: {
-                                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.title)
-                            }
-                        }
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    playerPanel(track)
                 }
 
                 List {
-                    Section {
+                    Section("Playlist Saya") {
                         Button {
                             showCreatePlaylist = true
                         } label: {
                             Label("Buat Playlist Baru", systemImage: "plus.square")
-                                .foregroundStyle(.purple)
                         }
 
                         ForEach(playlists) { playlist in
@@ -110,41 +91,25 @@ struct ContentView: View {
                                     HStack {
                                         Image(systemName: "music.note.list")
                                             .foregroundStyle(.purple)
-
-                                        VStack(alignment: .leading) {
-                                            Text(playlist.name)
-                                                .foregroundStyle(.white)
-                                            Text("\(playlist.trackFileNames.count) lagu")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-
+                                        Text(playlist.name)
                                         Spacer()
-
-                                        Image(systemName:
-                                            expandedPlaylistID == playlist.id
-                                            ? "chevron.up" : "chevron.down"
-                                        )
-                                        .foregroundStyle(.secondary)
+                                        Text("\(playlist.trackFileNames.count) lagu")
+                                            .foregroundStyle(.secondary)
                                     }
                                 }
-                                .buttonStyle(.plain)
 
                                 if expandedPlaylistID == playlist.id {
-                                    ForEach(playlist.trackFileNames, id: \.self) { fileName in
+                                    ForEach(playlist.trackFileNames, id: \.self) { name in
                                         if let track = tracks.first(where: {
-                                            $0.fileName == fileName
+                                            $0.fileName == name
                                         }) {
                                             HStack {
                                                 Button {
                                                     play(track)
                                                 } label: {
-                                                    Label(track.title, systemImage: "play.circle")
-                                                        .foregroundStyle(.white)
+                                                    Text(track.title)
                                                 }
-
                                                 Spacer()
-
                                                 Button {
                                                     removeFromPlaylist(track, playlist)
                                                 } label: {
@@ -156,16 +121,13 @@ struct ContentView: View {
                                     }
                                 }
                             }
-                            .padding(.vertical, 5)
                         }
                         .onDelete(perform: deletePlaylists)
-                    } header: {
-                        Text("Playlist Saya")
                     }
 
                     Section("Semua Lagu") {
                         if tracks.isEmpty {
-                            Text("Impor musik dari aplikasi File.")
+                            Text("Belum ada lagu. Impor musik dari File.")
                                 .foregroundStyle(.secondary)
                         }
 
@@ -186,7 +148,6 @@ struct ContentView: View {
             }
             .padding()
             .background(Color.black)
-            .foregroundStyle(.white)
             .navigationTitle("Library")
             .fileImporter(
                 isPresented: $showImporter,
@@ -197,21 +158,16 @@ struct ContentView: View {
             }
             .alert("Buat Playlist", isPresented: $showCreatePlaylist) {
                 TextField("Nama playlist", text: $newPlaylistName)
-
                 Button("Buat") {
                     createPlaylist()
                 }
-
                 Button("Batal", role: .cancel) {
                     newPlaylistName = ""
                 }
-            } message: {
-                Text("Masukkan nama playlist baru.")
             }
             .confirmationDialog(
-                "Tambahkan lagu ke playlist",
-                isPresented: $showPlaylistChooser,
-                titleVisibility: .visible
+                "Tambahkan ke playlist",
+                isPresented: $showPlaylistChooser
             ) {
                 ForEach(playlists) { playlist in
                     Button(playlist.name) {
@@ -224,9 +180,138 @@ struct ContentView: View {
             }
             .onAppear {
                 loadData()
+                configureRemoteCommands()
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func playerPanel(_ track: Track) -> some View {
+        VStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 22)
+                    .fill(
+                        LinearGradient(
+                            colors: [.purple, .black, .indigo],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+
+                Image(systemName: "waveform")
+                    .font(.system(size: 75, weight: .medium))
+                    .foregroundStyle(.white)
+            }
+            .frame(height: 190)
+
+            Text(track.title)
+                .font(.title3.bold())
+                .lineLimit(1)
+
+            Text("FYsound Music Player")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                VStack(spacing: 5) {
+                    Slider(
+                        value: Binding(
+                            get: {
+                                isSeeking
+                                ? seekValue
+                                : max(0, player?.currentTime().seconds ?? 0)
+                            },
+                            set: { seekValue = $0 }
+                        ),
+                        in: 0...duration,
+                        onEditingChanged: { editing in
+                            isSeeking = editing
+                            if !editing {
+                                player?.seek(
+                                    to: CMTime(
+                                        seconds: seekValue,
+                                        preferredTimescale: 600
+                                    )
+                                )
+                            }
+                        }
+                    )
+                    .tint(.purple)
+
+                    HStack {
+                        Text(timeText(
+                            isSeeking
+                            ? seekValue
+                            : max(0, player?.currentTime().seconds ?? 0)
+                        ))
+                        Spacer()
+                        Text(timeText(duration))
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(spacing: 28) {
+                Button {
+                    shuffle.toggle()
+                } label: {
+                    Image(systemName: "shuffle")
+                        .foregroundStyle(shuffle ? .purple : .white)
+                }
+
+                Button {
+                    previousTrack()
+                } label: {
+                    Image(systemName: "backward.end.fill")
+                        .font(.title2)
+                }
+
+                Button {
+                    togglePlayback()
+                } label: {
+                    Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 52))
+                        .foregroundStyle(.purple)
+                }
+
+                Button {
+                    nextTrack()
+                } label: {
+                    Image(systemName: "forward.end.fill")
+                        .font(.title2)
+                }
+
+                Button {
+                    repeatAll.toggle()
+                } label: {
+                    Image(systemName: "repeat")
+                        .foregroundStyle(repeatAll ? .purple : .white)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                toggleFavorite(track)
+            } label: {
+                Label(
+                    favorites.contains(track.fileName)
+                    ? "Hapus dari Favorit" : "Tambah Favorit",
+                    systemImage: favorites.contains(track.fileName)
+                    ? "heart.fill" : "heart"
+                )
+                .foregroundStyle(.pink)
+            }
+        }
+        .padding()
+        .background(Color.white.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func timeText(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "0:00" }
+        let value = max(0, Int(seconds))
+        return "\(value / 60):\(String(format: "%02d", value % 60))"
     }
 
     private func trackRow(_ track: Track) -> some View {
@@ -258,30 +343,28 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(.white)
-                    .padding(8)
             }
         }
     }
 
     private func loadData() {
         let defaults = UserDefaults.standard
+        let folder = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        )[0]
 
-        tracks = defaults.stringArray(forKey: tracksKey)?.compactMap {
-            name in
-            let url = FileManager.default.urls(
-                for: .documentDirectory,
-                in: .userDomainMask
-            )[0].appendingPathComponent(name)
-
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                return nil
+        tracks = (defaults.stringArray(forKey: tracksKey) ?? [])
+            .compactMap { name in
+                let url = folder.appendingPathComponent(name)
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    return nil
+                }
+                return Track(
+                    title: url.deletingPathExtension().lastPathComponent,
+                    fileName: name
+                )
             }
-
-            return Track(
-                title: url.deletingPathExtension().lastPathComponent,
-                fileName: name
-            )
-        } ?? []
 
         favorites = Set(
             defaults.stringArray(forKey: favoritesKey) ?? []
@@ -320,13 +403,11 @@ struct ContentView: View {
         let name = newPlaylistName.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
-
         guard !name.isEmpty else { return }
 
         playlists.append(
             MusicPlaylist(name: name, trackFileNames: [])
         )
-
         newPlaylistName = ""
         savePlaylists()
     }
@@ -361,7 +442,6 @@ struct ContentView: View {
         playlists[index].trackFileNames.removeAll {
             $0 == track.fileName
         }
-
         savePlaylists()
     }
 
@@ -371,26 +451,26 @@ struct ContentView: View {
         } else {
             favorites.insert(track.fileName)
         }
-
         saveFavorites()
     }
 
     private func importTracks(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result else { return }
 
+        let folder = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        )[0]
+
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
-
             defer {
-                if access {
-                    url.stopAccessingSecurityScopedResource()
-                }
+                if access { url.stopAccessingSecurityScopedResource() }
             }
 
-            let destination = FileManager.default.urls(
-                for: .documentDirectory,
-                in: .userDomainMask
-            )[0].appendingPathComponent(url.lastPathComponent)
+            let destination = folder.appendingPathComponent(
+                url.lastPathComponent
+            )
 
             do {
                 if !FileManager.default.fileExists(atPath: destination.path) {
@@ -414,17 +494,10 @@ struct ContentView: View {
                 print("Import error: \(error)")
             }
         }
-
         saveTracks()
     }
 
-    private func configureAudio() throws {
-        try AVAudioSession.sharedInstance().setCategory(
-            .playback,
-            mode: .default
-        )
-        try AVAudioSession.sharedInstance().setActive(true)
-
+    private func configureRemoteCommands() {
         let commands = MPRemoteCommandCenter.shared()
 
         commands.playCommand.addTarget { _ in
@@ -440,6 +513,30 @@ struct ContentView: View {
             updateNowPlaying()
             return .success
         }
+
+        commands.nextTrackCommand.addTarget { _ in
+            nextTrack()
+            return .success
+        }
+
+        commands.previousTrackCommand.addTarget { _ in
+            previousTrack()
+            return .success
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard let track = currentTrack else { return }
+
+        let elapsed = max(0, player?.currentTime().seconds ?? 0)
+
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyArtist: "FYsound",
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPMediaItemPropertyPlaybackDuration: duration
+        ]
     }
 
     private func togglePlayback() {
@@ -450,32 +547,69 @@ struct ContentView: View {
             player?.play()
             isPlaying = true
         }
-
         updateNowPlaying()
-    }
-
-    private func updateNowPlaying() {
-        guard let track = currentTrack else { return }
-
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: "FYsound",
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
-        ]
     }
 
     private func play(_ track: Track) {
         do {
-            try configureAudio()
+            try AVAudioSession.sharedInstance().setCategory(
+                .playback,
+                mode: .default
+            )
+            try AVAudioSession.sharedInstance().setActive(true)
 
             player = AVPlayer(url: track.url)
             currentTrack = track
             player?.play()
             isPlaying = true
-
             updateNowPlaying()
         } catch {
             print("Playback error: \(error)")
+        }
+    }
+
+    private func nextTrack() {
+        guard !tracks.isEmpty else { return }
+
+        if shuffle {
+            let choices = tracks.filter {
+                $0.fileName != currentTrack?.fileName
+            }
+            if let next = choices.randomElement() {
+                play(next)
+            }
+            return
+        }
+
+        guard let currentTrack,
+              let index = tracks.firstIndex(of: currentTrack) else {
+            play(tracks[0])
+            return
+        }
+
+        let nextIndex = index + 1
+        if nextIndex < tracks.count {
+            play(tracks[nextIndex])
+        } else if repeatAll {
+            play(tracks[0])
+        }
+    }
+
+    private func previousTrack() {
+        guard !tracks.isEmpty else { return }
+
+        guard let currentTrack,
+              let index = tracks.firstIndex(of: currentTrack) else {
+            play(tracks[0])
+            return
+        }
+
+        if index > 0 {
+            play(tracks[index - 1])
+        } else if repeatAll {
+            play(tracks[tracks.count - 1])
+        } else {
+            player?.seek(to: .zero)
         }
     }
 }
